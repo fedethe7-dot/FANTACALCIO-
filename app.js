@@ -1,7 +1,7 @@
 'use strict';
 /* Fanta 26/27 – app personale per la rosa Mantra. Dati nel foglio Google via Apps Script. */
 
-const VERSION = '1.4.1';
+const VERSION = '1.5.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -326,7 +326,7 @@ function render() {
   $$('.tab').forEach(b => b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   const main = $('#main');
   if (!S && view !== 'altro') { main.innerHTML = vuoto(); bind(main); return; }
-  main.innerHTML = ({ squadra: vSquadra, formazione: vFormazione, giornate: vGiornate, giocatori: vStatistiche, altro: vAltro }[view] || vSquadra)();
+  main.innerHTML = ({ squadra: vSquadra, formazione: vFormazione, giornate: vGiornate, giocatori: vStatistiche, mercato: vMercato, altro: vAltro }[view] || vSquadra)();
   bind(main);
   renderSync();
   caricaFoto();
@@ -1081,7 +1081,11 @@ async function parseFile(file) {
   });
   trovati.forEach(t => t.row.FV = fv(t.row, undefined, t.p.Reparto));
   const assenti = d.rosa.filter(p => !trovati.some(t => t.p.Id === p.Id));
-  return { file, foglio: foglio === voluto ? voluto : '', giornata, letti: righe.length, trovati, updates, assenti };
+  // voti di tutti i giocatori, in forma compatta: servono a confrontare i miei con gli svincolati
+  const numero = x => Number(String(x).replace(',', '.')) || 0;
+  const tutti = righe.filter(r => r.Voto !== '' && !String(r.Voto).includes('*') && !isNaN(Number(String(r.Voto).replace(',', '.'))))
+    .map(r => [r.Cod, r.Nome, r.Squadra, numero(r.Voto), ...['Gf', 'Gs', 'Rp', 'Rs', 'Rf', 'Au', 'Amm', 'Esp', 'Ass'].map(k => numero(r[k]))]);
+  return { file, foglio: foglio === voluto ? voluto : '', giornata, letti: righe.length, trovati, updates, assenti, tutti };
 }
 
 // Numeri veloci di un file voti (per il riepilogo prima di salvare)
@@ -1124,7 +1128,7 @@ async function salvaSubito(lista) {
   let fatte = 0, ultimo = null, errore = '';
   for (const x of lista) {
     toast(lista.length > 1 ? `Salvo la ${x.giornata}ª giornata (${fatte + 1} di ${lista.length})…` : `Salvo i voti della ${x.giornata}ª…`);
-    try { ultimo = await apiPost('importVoti', { giornata: x.giornata, rows: x.trovati.map(t => t.row), rosaUpdates: x.updates }); fatte++; }
+    try { ultimo = await apiPost('importVoti', { giornata: x.giornata, rows: x.trovati.map(t => t.row), rosaUpdates: x.updates, tutti: x.tutti }); fatte++; }
     catch (e) { errore = e.message; break; }
   }
   if (ultimo) { setData(ultimo); syncState.error = null; }
@@ -1147,7 +1151,7 @@ function scegliFileVoti() {
 
 // Un file: solo un riepilogo veloce e il pulsante Conferma subito in vista
 function anteprimaSingola(x) {
-  const { file, foglio, giornata, trovati, updates } = x;
+  const { file, foglio, giornata, trovati, updates, tutti } = x;
   const r = riepilogo(x);
   const gia = D().gA.includes(giornata);
   const conferma = `${ICON.check} Conferma e salva`;
@@ -1171,7 +1175,7 @@ function anteprimaSingola(x) {
       const g = Number(gIn.value);
       if (!g) { toast('Indica la giornata'); gIn.focus(); return; }
       const btn = panel.querySelector('#impSave'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Salvo…';
-      const ok = await write('importVoti', { giornata: g, rows: trovati.map(t => t.row), rosaUpdates: updates }, `Voti della ${g}ª giornata salvati`);
+      const ok = await write('importVoti', { giornata: g, rows: trovati.map(t => t.row), rosaUpdates: updates, tutti }, `Voti della ${g}ª giornata salvati`);
       if (ok) closeSheet(); else { btn.disabled = false; btn.innerHTML = conferma; }
     };
   });
@@ -1213,7 +1217,7 @@ function anteprimaMultipla(lista) {
         btn.innerHTML = `<span class="spin"></span> Salvo la ${j.g}ª giornata (${fatte + 1} di ${job.length})…`;
         const st = j.el.querySelector('.st');
         try {
-          ultimo = await apiPost('importVoti', { giornata: j.g, rows: j.x.trovati.map(t => t.row), rosaUpdates: j.x.updates });
+          ultimo = await apiPost('importVoti', { giornata: j.g, rows: j.x.trovati.map(t => t.row), rosaUpdates: j.x.updates, tutti: j.x.tutti });
           fatte++; st.innerHTML = '<span style="color:var(--win)">✓ salvata</span>';
         } catch (e) {
           st.innerHTML = `<span style="color:var(--loss)">Errore: ${esc(e.message)}</span>`;
@@ -1269,6 +1273,8 @@ function bind(root) {
     const pc = root.querySelector('[data-pick-close]'); if (pc) pc.onclick = () => { ui.formSel = null; render(); };
     const mod = root.querySelector('#modulo'); if (mod) mod.onchange = e => { ui.editForm = refit(F, e.target.value); ui.formSel = null; render(); };
   }
+
+  if (view === 'mercato' && S) bindMercato(root);
 
   const acts = {
     'nuova-giornata': () => giornataForm(null),

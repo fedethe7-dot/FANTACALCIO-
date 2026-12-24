@@ -15,6 +15,7 @@ Al primo avvio: *Altro → Collegamento* → URL dello script (`…/exec`) e chi
 - **Disponibilità**: dalla scheda giocatore (Disponibile / In dubbio / Infortunato / Squalificato);
   rossi e squalifiche per somma di gialli sono dedotti dai voti caricati.
 - **Partite**: l'esito si calcola dai punti (soglia 66, un gol ogni 6: modificabili in Altro → Lega).
+- **Mercato**: lista svincolati incollata, crediti, proposte piano A/B/C e PDF di rosa e acquisti.
 - **Bonus**: gol diverso per reparto, portiere imbattuto, malus fuori ruolo (Altro → Lega).
 - **Backup**: Altro → Esporta backup Excel.
 
